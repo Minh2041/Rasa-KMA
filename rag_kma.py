@@ -1,8 +1,8 @@
 
-import sys
+import os
 import re
+import sys
 import unicodedata
-from pathlib import Path
 
 from raglight import RAGPipeline, PipelineConfig
 from raglight.integrations import default_registries
@@ -10,9 +10,7 @@ from raglight.integrations.ollama import OllamaLLM, OllamaEmbeddings
 from raglight.integrations.qdrant import QdrantVectorStore
 from raglight.models import FolderSource, Document, Eq
 
-
-ROOT = Path(__file__).resolve().parent
-KNOWLEDGE_DIR = ROOT / "knowledge"
+from kma_paths import KNOWLEDGE as KNOWLEDGE_DIR, rag_database
 
 # Dùng collection mới để không trộn với dữ liệu cũ
 COLLECTION_NAME = "kma_knowledge_by_folder_v1"
@@ -99,7 +97,7 @@ llm = OllamaLLM(
 vector_store = CategoryQdrantVectorStore(
     collection_name=COLLECTION_NAME,
     embeddings_model=embeddings,
-    persist_directory=str(ROOT / "rag_db")
+    persist_directory=os.getenv("KMA_RAG_DB_DIR") or str(rag_database())
 )
 
 rag = RAGPipeline(
@@ -131,11 +129,14 @@ def index_one_folder(folder, category, recursive=True):
     ])
 
     print("Ket qua:", result.to_dict())
+    return result
 
 
-def index_documents():
+def index_documents(strict=False):
     if not KNOWLEDGE_DIR.is_dir():
         print("Khong tim thay folder knowledge.")
+        if strict:
+            raise RuntimeError("Knowledge directory is missing.")
         return
 
     folders = sorted(
@@ -146,15 +147,13 @@ def index_documents():
         key=lambda p: p.name
     )
 
+    results = []
     try:
         # Index mỗi folder thành một category
         for folder in folders:
             category = normalize_category(folder.name)
 
-            index_one_folder(
-                folder=folder,
-                category=category
-            )
+            results.append(index_one_folder(folder, category))
 
         # Các file nằm trực tiếp trong knowledge
         root_files = [
@@ -163,14 +162,16 @@ def index_documents():
         ]
 
         if root_files:
-            index_one_folder(
-                folder=KNOWLEDGE_DIR,
-                category="chung",
-                recursive=False
-            )
+            results.append(index_one_folder(KNOWLEDGE_DIR, "chung", recursive=False))
 
     finally:
         vector_store.current_category = None
+
+    if strict and (
+        any(result.failures for result in results)
+        or not sum(result.indexed_count for result in results)
+    ):
+        raise RuntimeError("Indexing failed or produced no document chunks.")
 
     print("\nHoan thanh index tai lieu.")
 
@@ -341,6 +342,9 @@ if __name__ == "__main__":
 
     if command == "index":
         index_documents()
+
+    elif command == "rebuild-index":
+        index_documents(strict=True)
 
     elif command == "chat":
         chat()

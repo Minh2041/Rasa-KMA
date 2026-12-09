@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Quản trị Rasa-KMA</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script type="module" src="/static/app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="wordmark"><span class="mark" aria-hidden="true">K</span> Rasa-KMA</div>
+    <a href="/docs">Tài liệu API</a>
+  </header>
+  <main>
+    <div class="intro">
+      <div>
+        <h1>Quản trị chatbot</h1>
+        <p>Bổ sung tài liệu tra cứu, câu mẫu và câu trả lời.</p>
+      </div>
+      <button id="train" type="button" class="primary" data-job="train">Huấn luyện Rasa</button>
+    </div>
+
+    <p id="notice" role="status" hidden></p>
+
+    <div class="panels">
+      <section class="panel">
+        <div class="panel-heading">
+          <h2>Tài liệu RAG</h2>
+          <span id="file-count" class="count"></span>
+        </div>
+        <form id="upload">
+          <label for="category">Nhóm tài liệu</label>
+          <select id="category" name="category"></select>
+          <label for="file">Tệp nguồn <span class="hint">PDF hoặc TXT, tối đa 25 MiB</span></label>
+          <input id="file" name="file" type="file" accept=".pdf,.txt" required>
+          <div class="form-actions">
+            <button class="primary" type="submit">Tải tài liệu lên</button>
+            <button type="button" id="index" data-job="index">Tạo lại chỉ mục</button>
+          </div>
+        </form>
+        <details>
+          <summary>Danh sách tài liệu</summary>
+          <ul class="records" id="files"></ul>
+        </details>
+      </section>
+
+      <section class="panel">
+        <div class="panel-heading">
+          <h2>Intent và câu trả lời</h2>
+          <span id="edit-count" class="count"></span>
+        </div>
+        <form id="intent-form">
+          <label for="intent">Tên intent</label>
+          <input id="intent" name="intent" list="intent-options" placeholder="hoi_lich_tu_van" required maxlength="129">
+          <datalist id="intent-options"></datalist>
+          <p class="hint" id="utter">Câu trả lời sẽ được gắn với intent.</p>
+          <label for="examples">Câu mẫu <span class="hint">Mỗi dòng một câu</span></label>
+          <textarea id="examples" name="examples" rows="3" placeholder="Khi nào có lịch tư vấn?&#10;Cho mình xin lịch tư vấn."></textarea>
+          <label for="response">Câu trả lời (utter)</label>
+          <textarea id="response" name="response" rows="2" maxlength="4000" placeholder="Bạn có thể xem lịch tư vấn trên trang tuyển sinh của Học viện."></textarea>
+          <button class="primary" type="submit">Lưu nội dung</button>
+        </form>
+        <details>
+          <summary>Nội dung đã bổ sung</summary>
+          <ul class="records" id="edits"></ul>
+        </details>
+      </section>
+    </div>
+
+    <section class="panel jobs">
+      <div class="panel-heading">
+        <h2>Tiến trình</h2>
+        <span id="job-status" class="count" aria-live="polite"></span>
+      </div>
+      <p id="job-message" class="hint">Nhật ký sẽ xuất hiện khi bắt đầu huấn luyện hoặc lập chỉ mục.</p>
+      <label for="job-list" id="job-label" hidden>Tác vụ</label>
+      <select id="job-list" hidden></select>
+      <pre id="job-log" tabindex="0" aria-label="Nhật ký tác vụ" hidden></pre>
+    </section>
+  </main>
+</body>
+</html>

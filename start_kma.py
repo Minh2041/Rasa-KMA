@@ -2,6 +2,7 @@
 import subprocess
 import time
 import socket
+import argparse
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -10,6 +11,18 @@ RAG = ROOT / ".venv-rag" / "Scripts" / "python.exe"
 
 processes = []
 logs = []
+
+parser = argparse.ArgumentParser(
+    description="Khởi động Rasa-KMA: chat terminal hoặc API cho Ruby-bot."
+)
+
+parser.add_argument(
+    "--web",
+    action="store_true",
+    help="Mở Rasa REST tại http://127.0.0.1:5005 cho HoTroSinhVien"
+)
+
+args = parser.parse_args()
 
 def start_background(command, filename):
     logfile = open(ROOT / filename, "a", encoding="utf-8")
@@ -62,11 +75,43 @@ try:
     ], "rasa_actions.log")
     wait_for_port(5055, action_process)
 
-    print("Khoi dong Rasa Shell...")
-    subprocess.run([
-        str(RASA), "-m", "rasa",
-        "shell", "--endpoints", "endpoints.yml"
-    ], cwd=ROOT)
+    print(
+    "Khoi dong Rasa REST (Ruby-bot)..."
+    if args.web
+    else "Khoi dong Rasa Shell..."
+    )
+
+    command = [
+        str(RASA),
+        "-m",
+        "rasa",
+        "run" if args.web else "shell",
+        "--endpoints",
+        "endpoints.yml"
+    ]
+
+    if args.web:
+        command += [
+            "--interface",
+            "127.0.0.1",
+            "--port",
+            "5005",
+            "--credentials",
+            "credentials.yml",
+            "--response-timeout",
+            "180"
+        ]
+
+        print(
+            "Ruby-bot API: "
+            "POST http://127.0.0.1:5005/webhooks/rest/webhook"
+        )
+
+    subprocess.run(
+        command,
+        cwd=ROOT,
+        check=True
+    )
 
 except OSError as exc:
     print("Loi: Hay kiem tra Ollama, Python va cong.", exc)

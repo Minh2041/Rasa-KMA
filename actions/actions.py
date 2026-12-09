@@ -4,7 +4,10 @@ import re
 import json
 import logging
 import unicodedata
+import asyncio
+import time
 
+from ruby_replies import quick_reply
 import requests
 from rasa_sdk import Action
 
@@ -113,7 +116,7 @@ def ollama_json(system_prompt, user_prompt):
                     "temperature": 0
                 }
             },
-            timeout=45
+            timeout=(3, 8)
         )
         response.raise_for_status()
 
@@ -265,12 +268,17 @@ Khong tu tra loi cau hoi.
 
 
 def call_rag(dispatcher, question):
+    started = time.monotonic()
+
+    logger.info("Ruby action: bắt đầu gọi RAG.")
+
     try:
         response = requests.post(
             RAG_URL,
             json={"question": question},
-            timeout=120
+            timeout=(3, 45)
         )
+
         response.raise_for_status()
 
         data = response.json()
@@ -278,13 +286,18 @@ def call_rag(dispatcher, question):
         answered = data.get("answered")
         sources = data.get("sources", [])
 
-        logger.warning("RAG answer: %s", answer)
-        logger.warning("RAG sources: %s", sources)
+        logger.info(
+            "Ruby action: RAG trả về sau %.1fs, có nguồn=%s.",
+            time.monotonic() - started,
+            bool(sources)
+        )
 
         if answered is False:
             dispatcher.utter_message(
-                text="Tôi chưa tìm thấy thông tin chính xác "
-                "trong tài liệu hiện có."
+                text=(
+                    "Tôi chưa tìm thấy thông tin chính xác "
+                    "trong tài liệu hiện có."
+                )
             )
             return
 
@@ -303,38 +316,63 @@ def call_rag(dispatcher, question):
         response="utter_default"
     )
 
-
 class ActionKmaFaqGate(Action):
-
     def name(self):
         return "action_kma_faq_gate"
 
-    def run(self, dispatcher, tracker, domain):
+    async def run(self, dispatcher, tracker, domain):
         question = (
             tracker.latest_message.get("text") or ""
         ).strip()
 
+        answer = quick_reply(question)
+
+        if answer:
+            dispatcher.utter_message(text=answer)
+            return []
+
         selected = get_selected_faq(tracker)
 
-        if faq_is_valid(question, selected, domain):
+        valid = await asyncio.to_thread(
+            faq_is_valid,
+            question,
+            selected,
+            domain
+        )
+
+        if valid:
             dispatcher.utter_message(
                 response=selected["utter"]
             )
         else:
-            call_rag(dispatcher, question)
+            await asyncio.to_thread(
+                call_rag,
+                dispatcher,
+                question
+            )
 
         return []
 
 
 class ActionKmaRag(Action):
-
     def name(self):
         return "action_kma_rag"
 
-    def run(self, dispatcher, tracker, domain):
+    async def run(self, dispatcher, tracker, domain):
         question = (
             tracker.latest_message.get("text") or ""
         ).strip()
 
-        call_rag(dispatcher, question)
+        answer = quick_reply(question)
+
+        if answer:
+            dispatcher.utter_message(text=answer)
+            return []
+
+        await asyncio.to_thread(
+            call_rag,
+            dispatcher,
+            question
+        )
+
         return []
