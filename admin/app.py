@@ -214,3 +214,41 @@ def job_status(job_id: str):
     else:
         result["log"] = ""
     return result
+
+# Supervisor Windows cho start_kma.py --web.
+import socket
+from urllib.request import urlopen
+runtime = None
+
+def rasa_online():
+    try:
+        with urlopen("http://127.0.0.1:5005/webhooks/rest/", timeout=1) as response:
+            return response.status == 200
+    except OSError:
+        return False
+
+@app.get("/api/runtime")
+def runtime_status():
+    online = rasa_online()
+    with guard:
+        starting = runtime is not None and runtime.poll() is None
+    return {"status": "Đang chạy" if online else "Đang khởi động" if starting else "Đã dừng"}
+
+@app.post("/api/runtime", dependencies=[Depends(require_admin)])
+def restart_runtime():
+    global runtime
+    with guard:
+        if active_job:
+            raise HTTPException(409, "Đợi tác vụ hiện tại hoàn tất.")
+        if runtime is not None and runtime.poll() is None:
+            subprocess.run(["taskkill", "/PID", str(runtime.pid), "/T", "/F"], check=True)
+            runtime.wait(timeout=10)
+        for port in (5005, 5055, 8001):
+            with socket.socket() as sock:
+                if sock.connect_ex(("127.0.0.1", port)) == 0:
+                    raise HTTPException(409, f"Cổng {port} đang có dịch vụ khác. Dừng phiên chạy tay trước.")
+        with (ADMIN_DATA / "runtime.log").open("ab") as log:
+            runtime = subprocess.Popen([sys.executable, "start_kma.py", "--web"], cwd=ROOT,
+                                       stdout=log, stderr=subprocess.STDOUT)
+        return {"status": "Đang khởi động"}
+
