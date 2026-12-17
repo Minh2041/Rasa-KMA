@@ -1,9 +1,12 @@
 
 import os
+from types import SimpleNamespace
 import re
 import json
 import logging
-import unicodedata
+from rasa_sdk.events import SlotSet
+from actions.question_guard import normalize, restricted, supported, LIMIT, MISSING
+from actions.context_manager import resolve, anchor, FIELDS, MAJORS
 import asyncio
 import time
 
@@ -31,16 +34,6 @@ OLLAMA_MODEL = os.getenv(
 MIN_INTENT = 0.82
 MIN_SELECTOR = 0.65
 MIN_SELECTOR_MARGIN = 0.08
-
-
-def normalize(text):
-    text = str(text).casefold().replace("đ", "d")
-    text = unicodedata.normalize("NFD", text)
-    text = "".join(
-        c for c in text
-        if not unicodedata.combining(c)
-    )
-    return re.sub(r"[^a-z0-9]+", " ", text).strip()
 
 
 def is_bot_identity(question):
@@ -245,6 +238,7 @@ match=true CHI KHI:
 - Khong danh dong nguoi bat ky voi chatbot.
 - Khong suy doan tu vai tu giong nhau.
 
+Neu can tinh toan, du doan hoac xet dieu kien ca nhan, tra match=false.
 Neu chua chac chan, tra match=false.
 Khong tu tra loi cau hoi.
 """
@@ -267,7 +261,33 @@ Khong tu tra loi cau hoi.
     )
 
 
-def call_rag(dispatcher, question):
+RASA_PARSE_URL = os.getenv("KMA_RASA_PARSE_URL", "http://127.0.0.1:5005/model/parse")
+UNAVAILABLE = "Hệ thống tra cứu hiện chưa khả dụng. Bạn vui lòng thử lại sau."
+
+
+def parse_question(question):
+    try:
+        response = requests.post(RASA_PARSE_URL, json={"text": question}, timeout=(3, 15))
+        response.raise_for_status()
+        data = response.json()
+        if isinstance(data, dict) and isinstance(data.get("intent"), dict):
+            return get_selected_faq(SimpleNamespace(latest_message=data))
+    except (requests.RequestException, ValueError, TypeError, AttributeError) as exc:
+        logger.warning("Rasa reparse failed: %s", exc)
+    return None
+
+
+def context_events(key=None, pending=None):
+    topic, _, item = (key or "").partition("/")
+    subject, _, aspect = item.partition("_")
+    if topic != "faq_dao_tao" or subject not in MAJORS:
+        subject, aspect = item, item
+    return [SlotSet("last_faq_key", key), SlotSet("current_topic", topic or None),
+            SlotSet("current_subject", subject or None), SlotSet("last_question_type", aspect or None),
+            SlotSet("pending_question", pending)]
+
+
+def call_rag(question):
     started = time.monotonic()
 
     logger.info("Ruby action: bắt đầu gọi RAG.")
@@ -276,12 +296,14 @@ def call_rag(dispatcher, question):
         response = requests.post(
             RAG_URL,
             json={"question": question},
-            timeout=(3, 45)
+            timeout=(3, 60)
         )
 
         response.raise_for_status()
 
         data = response.json()
+        if not isinstance(data, dict):
+            return None
         answer = data.get("answer")
         answered = data.get("answered")
         sources = data.get("sources", [])
@@ -292,66 +314,64 @@ def call_rag(dispatcher, question):
             bool(sources)
         )
 
-        if answered is False:
-            dispatcher.utter_message(
-                text=(
-                    "Tôi chưa tìm thấy thông tin chính xác "
-                    "trong tài liệu hiện có."
-                )
-            )
-            return
+        if (answered is True and isinstance(sources, list)
+                and supported(answer, (row.get("content") for row in sources
+                                       if isinstance(row, dict)))):
+            return answer.strip()
+        return None
+    except (requests.RequestException, ValueError, TypeError) as exc:
+        logger.warning("KMA RAG error: %s", exc)
+        return UNAVAILABLE
 
-        if isinstance(answer, str) and answer.strip():
-            dispatcher.utter_message(text=answer.strip())
-            return
 
-    except (
-        requests.RequestException,
-        ValueError,
-        TypeError
-    ) as exc:
-        logger.exception("KMA RAG error: %s", exc)
+async def route(dispatcher, tracker, domain, allow_faq):
+    raw = (tracker.latest_message.get("text") or "").strip()
+    last = tracker.get_slot("last_faq_key")
+    pending = tracker.get_slot("pending_question")
+    q = normalize(raw)
+    events = [SlotSet("pending_question", None)]
+    reply = quick_reply(raw)
+    if reply or restricted(raw):
+        dispatcher.utter_message(text=reply or LIMIT)
+        if q in {"tam biet", "bye", "goodbye", "hen gap lai"}:
+            return context_events()
+        return events
 
-    dispatcher.utter_message(
-        response="utter_default"
-    )
+    if pending in FIELDS.values():
+        for code, label in MAJORS.items():
+            if q in {code, normalize(label), "nganh " + code, "nganh " + normalize(label)}:
+                last = f"faq_dao_tao/{code}_{pending}"
+                raw = code
+                break
+    question, target, clarify = resolve(raw, last)
+    if clarify:
+        dispatcher.utter_message(text=clarify)
+        return context_events(pending=FIELDS.get(q))
+
+    if question != raw:
+        selected = await asyncio.to_thread(parse_question, question)
+    else:
+        selected = get_selected_faq(tracker) if allow_faq else None
+    if selected and target and selected["key"] != target:
+        selected = None
+    if selected and await asyncio.to_thread(faq_is_valid, question, selected, domain):
+        dispatcher.utter_message(response=selected["utter"])
+        key = selected["key"]
+    else:
+        answer = await asyncio.to_thread(call_rag, question)
+        dispatcher.utter_message(text=answer or MISSING)
+        if answer == UNAVAILABLE or (not answer and question != raw):
+            return events
+        key = (target or anchor(question)) if answer else None
+    return context_events(key)
+
 
 class ActionKmaFaqGate(Action):
     def name(self):
         return "action_kma_faq_gate"
 
     async def run(self, dispatcher, tracker, domain):
-        question = (
-            tracker.latest_message.get("text") or ""
-        ).strip()
-
-        answer = quick_reply(question)
-
-        if answer:
-            dispatcher.utter_message(text=answer)
-            return []
-
-        selected = get_selected_faq(tracker)
-
-        valid = await asyncio.to_thread(
-            faq_is_valid,
-            question,
-            selected,
-            domain
-        )
-
-        if valid:
-            dispatcher.utter_message(
-                response=selected["utter"]
-            )
-        else:
-            await asyncio.to_thread(
-                call_rag,
-                dispatcher,
-                question
-            )
-
-        return []
+        return await route(dispatcher, tracker, domain, True)
 
 
 class ActionKmaRag(Action):
@@ -359,20 +379,4 @@ class ActionKmaRag(Action):
         return "action_kma_rag"
 
     async def run(self, dispatcher, tracker, domain):
-        question = (
-            tracker.latest_message.get("text") or ""
-        ).strip()
-
-        answer = quick_reply(question)
-
-        if answer:
-            dispatcher.utter_message(text=answer)
-            return []
-
-        await asyncio.to_thread(
-            call_rag,
-            dispatcher,
-            question
-        )
-
-        return []
+        return await route(dispatcher, tracker, domain, False)

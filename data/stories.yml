@@ -1,4 +1,87 @@
 version: "3.1"
 
-stories: []
-# FAQ một lượt xử lý bằng rules; khi bổ sung hội thoại đa lượt cần tạo stories có ngữ cảnh.
+stories:
+  - story: Ngành và việc làm
+    steps:
+      - intent: faq_dao_tao
+      - action: action_kma_faq_gate
+      - intent: faq_dao_tao
+      - action: action_kma_faq_gate
+      - intent: faq_dao_tao
+      - action: action_kma_faq_gate
+  - story: Tuyển sinh
+    steps:
+      - intent: faq_tuyen_sinh
+      - action: action_kma_faq_gate
+      - intent: faq_tuyen_sinh
+      - action: action_kma_faq_gate
+      - intent: faq_tuyen_sinh
+      - action: action_kma_faq_gate
+  - story: Hạn nộp học phí
+    steps:
+      - intent: faq_hoc_phi
+      - action: action_kma_faq_gate
+      - intent: faq_hoc_phi
+      - action: action_kma_faq_gate
+      - intent: nlu_fallback
+      - action: action_kma_rag
+  - story: Điều kiện học bổng
+    steps:
+      - intent: faq_hoc_bong
+      - action: action_kma_faq_gate
+      - intent: faq_hoc_bong
+      - action: action_kma_faq_gate
+      - intent: faq_hoc_bong
+      - action: action_kma_faq_gate
+  - story: Chứng chỉ tiếng Anh
+    steps:
+      - intent: faq_tieng_anh
+      - action: action_kma_faq_gate
+      - intent: faq_tieng_anh
+      - action: action_kma_faq_gate
+      - intent: nlu_fallback
+      - action: action_kma_rag
+  - story: Đăng ký và hủy học phần
+    steps:
+      - intent: faq_hoc_vu
+      - action: action_kma_faq_gate
+      - intent: faq_hoc_vu
+      - action: action_kma_faq_gate
+      - intent: faq_giay_to
+      - action: action_kma_faq_gate
+  - story: Hoãn thi và phúc khảo
+    steps:
+      - intent: faq_khao_thi
+      - action: action_kma_faq_gate
+      - intent: faq_giay_to
+      - action: action_kma_faq_gate
+      - intent: faq_khao_thi
+      - action: action_kma_faq_gate
+      - intent: faq_giay_to
+      - action: action_kma_faq_gate
+  - story: Bảo lưu và tiếp tục học
+    steps:
+      - intent: faq_hoc_vu
+      - action: action_kma_faq_gate
+      - intent: faq_giay_to
+      - action: action_kma_faq_gate
+      - intent: faq_hoc_vu
+      - action: action_kma_faq_gate
+      - intent: faq_giay_to
+      - action: action_kma_faq_gate
+  - story: Miễn giảm và hoàn học phí
+    steps:
+      - intent: faq_mien_giam
+      - action: action_kma_faq_gate
+      - intent: faq_mien_giam
+      - action: action_kma_faq_gate
+      - intent: faq_mien_giam
+      - action: action_kma_faq_gate
+  - story: Câu lạc bộ và rèn luyện
+    steps:
+      - intent: faq_clb
+      - action: action_kma_faq_gate
+      - intent: faq_clb
+      - action: action_kma_faq_gate
+      - intent: faq_doan
+      - action: action_kma_faq_gate

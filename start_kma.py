@@ -86,16 +86,15 @@ try:
         "-m",
         "rasa",
         "run" if args.web else "shell",
+        "--enable-api",
+        "--interface", "127.0.0.1",
+        "--port", "5005",
         "--endpoints",
         "endpoints.yml"
     ]
 
     if args.web:
         command += [
-            "--interface",
-            "127.0.0.1",
-            "--port",
-            "5005",
             "--credentials",
             "credentials.yml",
             "--response-timeout",
@@ -131,4 +130,3 @@ finally:
         logfile.close()
 
     print("Da dung cac dich vu do script khoi dong.")
-

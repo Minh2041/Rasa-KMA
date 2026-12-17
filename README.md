@@ -95,7 +95,7 @@ Gõ câu hỏi, chẳng hạn `Quy định học bổng của Học viện như 
 **RAG đọc và tìm tài liệu thế nào?**
 
 - **Khi lập chỉ mục**, RAG xử lý **từng tệp một** theo thư mục. Kho hiện có **14 PDF và 2 TXT** thuộc các định dạng được xử lý. Tài liệu Word cần chuyển sang PDF hoặc TXT. Nội dung được chia theo cấu hình **1.500 ký tự mỗi đoạn**, với **200 ký tự chồng lấn**. Mỗi đoạn được chuyển thành vector **1.024 chiều** bằng `bge-m3` và lưu trong Qdrant. [Thông số BGE-M3](https://github.com/FlagOpen/FlagEmbedding/tree/master/research/BGE_M3)
-- **Khi trả lời**, RAG chuyển câu hỏi thành vector cùng số chiều và tìm theo độ tương đồng cosine. Nếu nhận ra nhóm chủ đề, hệ thống kiểm tra **1 đoạn** trong nhóm trước. Lượt truy xuất để trả lời lấy tối đa **10 đoạn** trong nhóm nếu có kết quả, hoặc tìm trong toàn bộ kho nếu chưa xác định được nhóm hay nhóm đó không có kết quả. Nhiều đoạn có thể đến từ cùng một tệp. Ollama dùng các đoạn tìm được để soạn câu trả lời.
+- **Khi trả lời**, RAG chuyển câu hỏi thành vector cùng số chiều và tìm theo độ tương đồng cosine. Lượt truy xuất để trả lời lấy tối đa **6 đoạn** trong nhóm nếu có kết quả, hoặc tìm trong toàn bộ kho nếu chưa xác định được nhóm hay nhóm đó không có kết quả. Nhiều đoạn có thể đến từ cùng một tệp. Ollama chọn một trích đoạn. API và action chỉ chấp nhận nội dung xuất hiện liên tục trong một nguồn, có chuẩn hóa khoảng trắng.
 
 Thoát phiên chat RAG hoặc dừng chatbot Rasa trước khi lập lại chỉ mục để giải phóng `rag_db/`.
 
@@ -110,3 +110,29 @@ Sau khi đã huấn luyện Rasa và lập chỉ mục RAG, giữ Ollama chạy.
 Script mở API RAG ở cổng `8001`, máy chủ action ở cổng `5055` và Rasa Shell để chat. Thử gõ `Xin chào` hoặc `Học viện có những ngành đào tạo nào?`. Gõ `/stop` để thoát. Lần sau chỉ cần mở Ollama rồi chạy lại lệnh này.
 
 Nếu khởi động lỗi, kiểm tra `ollama list`, `rag_api.log` và `rasa_actions.log`.
+
+## Hội thoại tra cứu nhiều lượt
+
+Sau khi cập nhật, chạy lại bước kiểm tra dữ liệu và huấn luyện Rasa, rồi khởi động lại cả ba dịch vụ. Không cần lập lại chỉ mục nếu kho tài liệu và mô hình embedding giữ nguyên. Khi gọi REST, dùng cùng một sender cho các lượt của một người và tách sender giữa các người dùng.
+
+- data/stories.yml mô tả 10 luồng cấp intent, cùng action với rules. actions/context_manager.py xử lý câu rút gọn theo khóa FAQ gần nhất. Các slot current_topic, current_subject, last_faq_key, last_question_type và pending_question hết hiệu lực khi sang phiên mới.
+- Thử hỏi “Ngành ATTT học gì?” → “Ra trường làm gì?” → “Thế còn CNTT?”. Khi chưa có ngành, “Ra trường làm gì?” sẽ yêu cầu bổ sung ngành.
+- Rasa chấm câu gốc. Với câu nối tiếp, action gọi lại POST /model/parse trên cổng 5005 để chấm câu đầy đủ kể cả sau nlu_fallback. Nếu API này lỗi, câu đầy đủ chuyển sang RAG. FAQ cần intent ≥ 0,82, selector ≥ 0,65, chênh lệch ≥ 0,08, đúng khóa theo ngữ cảnh và qua kiểm tra khớp nội dung. Nếu thiếu điều kiện, RAG nhận câu hỏi đã bổ sung ngữ cảnh. Không tăng điểm tin cậy cho câu ngắn.
+- actions/question_guard.py chặn các mẫu tính toán và xét cá nhân trước tra cứu. Các mẫu này và câu nối tiếp có phạm vi hữu hạn. Thêm cách diễn đạt mới cùng ca kiểm thử khi cần.
+- Ollama chỉ chọn chỉ số trong tối đa 12 trích đoạn. Chỉ số sai hoặc -1 sẽ dẫn đến thông báo thiếu thông tin. Đối chiếu chuỗi không xác nhận tài liệu còn hiệu lực hoặc phù hợp hoàn toàn với câu hỏi.
+
+Chạy kiểm thử ngoại tuyến từ thư mục gốc với Python có PyYAML.
+
+```sh
+python -m unittest discover -s tests -p "test_kma_lookup.py" -v
+```
+
+### Chạy v2 trên Windows
+
+Giữ Ollama hoạt động. Dùng cùng sender khi kiểm tra nhiều lượt trên REST. API Rasa chỉ lắng nghe trên máy cục bộ. Nếu đổi cổng, cập nhật KMA_RASA_PARSE_URL cho action server.
+
+```powershell
+.\.venv\Scripts\python.exe -m rasa data validate
+.\.venv\Scripts\python.exe -m rasa train --fixed-model-name kma
+.\.venv\Scripts\python.exe start_kma.py --web
+```

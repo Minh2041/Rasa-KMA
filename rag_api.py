@@ -1,7 +1,7 @@
 
 import logging
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 from rag_kma import generate_answer
 
@@ -24,10 +24,11 @@ def ask_rag(data: Question):
             "sources": []
         }
 
-    logger.warning("RAG question: %s", question)
-
-    # Sử dụng logic phân loại folder đã viết
-    result = generate_answer(question)
+    try:
+        result = generate_answer(question)
+    except Exception as exc:
+        logger.exception("RAG lookup failed")
+        raise HTTPException(status_code=503, detail="RAG service unavailable") from exc
 
     sources = []
 
@@ -37,10 +38,10 @@ def ask_rag(data: Question):
         sources.append({
             "category": metadata.get("category"),
             "source": metadata.get("source"),
-            "content": source.page_content[:200]
+            "content": source.page_content
         })
 
-    logger.warning("RAG sources: %s", sources)
+    logger.info("RAG matched sources: %d", len(sources))
 
     return {
         "answer": result.answer,

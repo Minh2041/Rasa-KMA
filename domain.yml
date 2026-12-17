@@ -21,6 +21,32 @@ intents:
 - faq_giaotiep
 - nlu_fallback
 - out_of_scope
+slots:
+  last_faq_key:
+    type: text
+    influence_conversation: false
+    mappings:
+      - type: custom
+  current_topic:
+    type: text
+    influence_conversation: false
+    mappings:
+      - type: custom
+  current_subject:
+    type: text
+    influence_conversation: false
+    mappings:
+      - type: custom
+  last_question_type:
+    type: text
+    influence_conversation: false
+    mappings:
+      - type: custom
+  pending_question:
+    type: text
+    influence_conversation: false
+    mappings:
+      - type: custom
 actions:
 - action_kma_rag
 - action_kma_faq_gate
@@ -310,8 +336,7 @@ responses:
   utter_faq_hoc_phi/tong_quan:
   - text: Học phí hệ đại học chính quy tại KMA được tính theo số tín chỉ phải đóng và đơn giá của năm học, chương trình đào tạo. Dữ liệu học phí năm
       2025–2026 ghi mức 525.000 đồng/tín chỉ; thông tin tuyển sinh năm 2026 nêu mức dự kiến 595.000 đồng/tín chỉ. Số tiền thực đóng được thể hiện trong
-      thông báo thu học phí của Học viện, có thể khác khi có học phần được miễn, giảm hoặc công nợ. Bạn có thể cho biết năm học và số tín chỉ để mình
-      giúp tính số tiền dự kiến.
+      thông báo thu học phí của Học viện, có thể khác khi có học phần được miễn, giảm hoặc công nợ.
   utter_faq_hoc_vu/bao_luu_tam_nghi:
   - text: Nếu cần tạm dừng học tại KMA, sinh viên có thể làm thủ tục bảo lưu kết quả học tập hoặc xin nghỉ học tạm thời, tùy lý do và điều kiện theo
       quy chế. Học viện có mẫu “10 – Đơn xin bảo lưu kết quả học tập” và mẫu “12 – Đơn xin nghỉ học tạm thời”. Bạn chuẩn bị đơn, lý do và giấy tờ minh
@@ -376,8 +401,7 @@ responses:
       số tín chỉ đăng ký và học phí của kỳ.
   utter_faq_hoc_vu/tinh_diem_hoc_phan:
   - text: Điểm tổng kết học phần được tính từ các thành phần đánh giá theo tỷ trọng quy định trong đề cương của môn học, chẳng hạn điểm thường xuyên,
-      kiểm tra giữa kỳ và thi kết thúc học phần. Sau khi tính điểm hệ 10, Học viện quy đổi sang điểm chữ và thang điểm 4 theo quy chế áp dụng. Bạn
-      gửi tên môn, các điểm thành phần và trọng số để mình giúp tính thử điểm tổng kết.
+      kiểm tra giữa kỳ và thi kết thúc học phần. Sau khi tính điểm hệ 10, Học viện quy đổi sang điểm chữ và thang điểm 4 theo quy chế áp dụng.
   utter_faq_hoc_vu/tinh_gpa:
   - text: 'GPA được tính theo trung bình cộng có trọng số tín chỉ: lấy điểm hệ 4 của mỗi học phần nhân số tín chỉ, cộng tất cả kết quả rồi chia tổng
       số tín chỉ được tính GPA. Ví dụ, môn 3 tín chỉ đạt 4,0 và môn 2 tín chỉ đạt 3,0 thì GPA của hai môn bằng (3×4,0 + 2×3,0)/5 = 3,60. Khi tính GPA
@@ -664,11 +688,11 @@ responses:
   utter_faq_tuyen_sinh/tuyen_thang_uu_tien:
   - text: KMA áp dụng chính sách xét tuyển thẳng và ưu tiên xét tuyển theo quy định tuyển sinh của năm và đối tượng thí sinh. Điều kiện có thể liên
       quan thành tích học sinh giỏi, giải thưởng hoặc diện ưu tiên được công bố trong đề án; điểm cộng ưu tiên và xét tuyển thẳng là hai hình thức
-      khác nhau. Bạn cho mình biết thành tích hoặc diện ưu tiên và năm đăng ký để kiểm tra điều kiện phù hợp.
+      khác nhau.
   utter_faq_tuyen_sinh/uu_tien_ngoai_ngu:
   - text: Thí sinh có chứng chỉ IELTS, TOEIC hoặc chứng chỉ ngoại ngữ khác có thể được cộng điểm trong xét tuyển nếu đáp ứng điều kiện và mức điểm
       quy định trong đề án tuyển sinh của năm tương ứng. Đây là chính sách cộng điểm khi xét tuyển đại học, khác với quy đổi điểm môn Tiếng Anh 1–3
-      cho sinh viên đang học. Bạn cho mình biết chứng chỉ, điểm đạt được và năm tuyển sinh để xác định mức ưu tiên.
+      cho sinh viên đang học.
 session_config:
   session_expiration_time: 60
-  carry_over_slots_to_new_session: true
+  carry_over_slots_to_new_session: false
