@@ -3,6 +3,7 @@ import logging
 import time
 
 from rasa.core.channels.rest import RestInput
+from academic_questions import academic_query
 from ruby_replies import quick_reply
 
 
@@ -14,6 +15,14 @@ PROCESSING_TIMEOUT = 75
 class RubyRestInput(RestInput):
     def blueprint(self, on_new_message):
         async def handle(message):
+            if str(message.sender_id).startswith("htsv_"):
+                query = academic_query(message.text)
+                if query:
+                    await message.output_channel.send_custom_json(
+                        message.sender_id, {"academic": query}
+                    )
+                    return
+
             answer = quick_reply(message.text)
 
             if answer:
